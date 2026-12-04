@@ -48,9 +48,9 @@
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
     <ConfigurationType>Application</ConfigurationType>
     <UseDebugLibraries>false</UseDebugLibraries>
-    <PlatformToolset>v143</PlatformToolset>
     <WholeProgramOptimization>true</WholeProgramOptimization>
     <CharacterSet>Unicode</CharacterSet>
+    <PlatformToolset>v145</PlatformToolset>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <ImportGroup Label="ExtensionSettings">
@@ -71,6 +71,19 @@
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <Allegro_AddonImage>true</Allegro_AddonImage>
+    <Allegro_AddonTTF>true</Allegro_AddonTTF>
+    <Allegro_AddonPrimitives>true</Allegro_AddonPrimitives>
+    <Allegro_AddonAudio>true</Allegro_AddonAudio>
+    <Allegro_AddonAcodec>true</Allegro_AddonAcodec>
+    <Allegro_AddonPhysfs>true</Allegro_AddonPhysfs>
+    <Allegro_AddonDialog>true</Allegro_AddonDialog>
+    <Allegro_AddonMemfile>true</Allegro_AddonMemfile>
+    <Allegro_AddonFont>true</Allegro_AddonFont>
+    <Allegro_AddonColor>true</Allegro_AddonColor>
+    <Allegro_AddonVideo>true</Allegro_AddonVideo>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <Allegro_AddonImage>true</Allegro_AddonImage>
     <Allegro_AddonTTF>true</Allegro_AddonTTF>
     <Allegro_AddonPrimitives>true</Allegro_AddonPrimitives>
@@ -154,15 +167,22 @@
   <ItemGroup>
     <ClCompile Include="Audio.c" />
     <ClCompile Include="Background.c" />
+    <ClCompile Include="Codigo.c" />
     <ClCompile Include="Collision.c" />
     <ClCompile Include="Enemie.c" />
+    <ClCompile Include="Fases.c" />
+    <ClCompile Include="FaseTeste.c" />
+    <ClCompile Include="Fonte.c" />
+    <ClCompile Include="Guia.c" />
+    <ClCompile Include="MenuCodigo.c" />
+    <ClCompile Include="Objetos.c" />
     <ClCompile Include="Starting.h" />
     <ClCompile Include="Main.c" />
-    <ClCompile Include="Game.h" />
     <ClCompile Include="Menu.c" />
     <ClCompile Include="Player.c" />
     <ClCompile Include="Player.h" />
     <ClCompile Include="Stages.c" />
+    <ClCompile Include="Tela.c" />
   </ItemGroup>
   <ItemGroup>
     <None Include="packages.config" />
@@ -170,10 +190,18 @@
   <ItemGroup>
     <ClInclude Include="Audio.h" />
     <ClInclude Include="Background.h" />
+    <ClInclude Include="Codigo.h" />
     <ClInclude Include="Collision.h" />
     <ClInclude Include="Enemie.h" />
+    <ClInclude Include="Fases.h" />
+    <ClInclude Include="FaseTeste.h" />
+    <ClInclude Include="Fonte.h" />
+    <ClInclude Include="Guia.h" />
     <ClInclude Include="Menu.h" />
+    <ClInclude Include="MenuCodigo.h" />
+    <ClInclude Include="Objetos.h" />
     <ClInclude Include="Stages.h" />
+    <ClInclude Include="Tela.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

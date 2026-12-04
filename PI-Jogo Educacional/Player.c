@@ -4,7 +4,32 @@
 #include <allegro5/keyboard.h>
 #include <allegro5/mouse.h>
 #include <math.h>
+#include <stdlib.h>
+#include <string.h>
 #include "Audio.h"
+#include "Objetos.h"
+
+//Um corpo morreu (inimigo, laser ou bala). Se era o corpo em uso, passa para o próximo
+void playerMorrer(Player p[], int quantos, int i, int* pa) {
+
+    if (p[i].active == false || p[i].virouBloco == true || p[i].protegido == true || p[i].carregado == true) return;
+
+    p[i].used = true;
+    p[i].inUse = false;
+    p[i].active = false;
+    p[i].exec.rodando = false;
+
+    if (i == *pa && i < quantos - 1) {
+
+        (*pa)++;
+
+        p[*pa].active = true;
+        p[*pa].inUse = true;
+
+        //O robô novo ainda será levado para o nascimento: até lá nada o atinge
+        if (*pa != quantos - 1) p[*pa].protegido = true;
+    }
+};
 
 void playerMove(Player* p, ALLEGRO_EVENT event) {
     if (p->inUse == true) {
@@ -15,7 +40,7 @@ void playerMove(Player* p, ALLEGRO_EVENT event) {
                 p->velY = -16;
                 p->standing = false;
                 
-                al_play_sample(somPulo, 1.0, 0.0, 1.0, ALLEGRO_PLAYMODE_ONCE, NULL);
+                tocarSom(somPulo);
             }
             if (event.keyboard.keycode == ALLEGRO_KEY_A && p->keyboard.a_pressed == false) {
                 p->keyboard.a_pressed = true;
@@ -41,15 +66,161 @@ void playerMove(Player* p, ALLEGRO_EVENT event) {
             }
         }
 
-        if (event.type == ALLEGRO_EVENT_TIMER) {
-            if (p->keyboard.d_pressed == true) p->x += p->velocidade;
-            if (p->keyboard.a_pressed == true) p->x -= p->velocidade;
+    }
 
-            p->velY += 1;
+    // Movimento e gravidade valem para todos os corpos presentes na tela.
+    // No corpo abandonado, quem "aperta as teclas" é o programa (playerCodigo).
+    if (event.type == ALLEGRO_EVENT_TIMER && p->active == true && p->virouBloco == false && p->carregado == false) {
+        if (p->keyboard.d_pressed == true) p->x += p->velocidade;
+        if (p->keyboard.a_pressed == true) p->x -= p->velocidade;
 
-            p->y += p->velY;
+        p->velY += 1;
+
+        p->y += p->velY;
+
+        // O corpo abandonado não sai da tela
+        if (p->inUse == false && p->x > 1080 - 36) p->x = 1080 - 36;
+    }
+};
+
+void playerSoltarTeclas(Player* p) {
+    p->keyboard.a_pressed = false;
+    p->keyboard.d_pressed = false;
+    p->keyboard.w_pressed = false;
+};
+
+//Faz o corpo abandonado andar "apertando as teclas" dele. Quem move é o playerMove
+static void playerMovimento(Player* p, int alvoX) {
+
+    int direcao = 0;
+
+    if (p->mov.pulando == true) {
+        direcao = p->mov.movX;
+    }
+    else if (p->mov.restante > 0) {
+
+        if (p->mov.restante >= p->velocidade) {
+            direcao = p->mov.movX;
+            p->mov.restante -= p->velocidade;
+        }
+        else {      //sobrou menos que um passo (acontece no Inverter)
+            p->x += p->mov.movX * p->mov.restante;
+            p->mov.restante = 0;
         }
     }
+    else if (p->mov.seguindo == true) {
+
+        //Anda até ficar perto do corpo em uso
+        if (alvoX - p->x > 40) direcao = 1;
+        if (alvoX - p->x < -40) direcao = -1;
+    }
+
+    p->keyboard.d_pressed = direcao > 0;
+    p->keyboard.a_pressed = direcao < 0;
+
+    if (direcao > 0) p->olhar = 1;
+    if (direcao < 0) p->olhar = 0;
+}
+
+// Executa o programa de um corpo abandonado
+void playerCodigo(Player* p, Cenario* c, int alvoX, ALLEGRO_EVENT event) {
+
+    if (event.type != ALLEGRO_EVENT_TIMER) return;
+    if (p->active == false || p->inUse == true || p->virouBloco == true || p->carregado == true) return;
+
+    //O pulo acaba quando o corpo volta ao chão
+    if (p->mov.pulando == true && p->standing == true) {
+        p->mov.pulando = false;
+        playerSoltarTeclas(p);
+    }
+
+    //Sensores usados pelo se e pelo enquanto
+
+    int dirX = (p->keyboard.d_pressed == true) - (p->keyboard.a_pressed == true);
+    int dirY = 0;
+    if (p->standing == false && p->velY < 0) dirY = -1;
+    if (p->standing == false && p->velY > 1) dirY = 1;
+
+    bool sensores[SENSOR_TOTAL];
+    sensoresPreencher(sensores, dirX == 0 && dirY == 0, dirX, dirY, false, true,
+        caminhoLivre(c, p->x, p->y, p->largura, p->altura * 2, p->olhar == 1 ? 1 : -1, 0, 0, 0));
+    sensores[SENSOR_SOBRE_BOTAO] = cenarioSobreBotao(c, p->x, p->y, p->largura, p->altura * 2);
+
+    Bloco* b = execucaoPasso(&p->exec, sensores);
+
+    if (p->exec.interrompeu == true) {     //acabou o tempo de um "por" ou superaqueceu
+        p->mov.restante = 0;
+        p->mov.movX = 0;
+    }
+
+    if (b != 0 && p->exec.emAcao == false) {    //começando um comando
+
+        if (b->comando == COMANDO_TRANSFORMAR) {
+
+            playerSoltarTeclas(p);
+            memset(&p->mov, 0, sizeof(p->mov));
+            p->velY = 0;
+            p->x -= 3;              // o corpo tem 30 de largura e o bloco tem 36
+            p->largura = 36;
+            p->virouBloco = true;
+            p->exec.rodando = false;    // um bloco não executa mais nada
+            p->exec.tempoAviso = 0;
+            return;
+        }
+        else if (b->comando == COMANDO_ANDAR && (b->direcao == DIRECAO_DIREITA || b->direcao == DIRECAO_ESQUERDA)) {
+
+            int movX = b->direcao == DIRECAO_DIREITA ? 1 : -1;
+            movimentoComecar(&p->mov, movX, 0, b->valor * 36, p->x, p->y);
+            p->exec.emAcao = true;
+        }
+        else if (b->comando == COMANDO_PULAR) {
+
+            if (p->standing == true) {      // só pula quando está no chão
+                p->velY = -16;
+                p->standing = false;
+                p->mov.pulando = true;
+                p->mov.seguindo = false;
+                p->mov.restante = 0;
+                p->mov.movX = 0;
+                if (b->direcao == DIRECAO_DIREITA) p->mov.movX = 1;
+                if (b->direcao == DIRECAO_ESQUERDA) p->mov.movX = -1;
+                p->exec.emAcao = true;
+
+                tocarSom(somPulo);
+            }
+        }
+        else if (b->comando == COMANDO_PARAR) {
+
+            p->mov.restante = 0;
+            p->mov.movX = 0;
+            p->mov.seguindo = false;
+            execucaoProximo(&p->exec);
+        }
+        else if (b->comando == COMANDO_INVERTER) {
+
+            //Volta para onde o último movimento começou; parado no começo, só vira
+            if (movimentoInverter(&p->mov, p->x, p->y)) p->exec.emAcao = true;
+            else {
+                p->olhar = !p->olhar;
+                execucaoProximo(&p->exec);
+            }
+        }
+        else if (b->comando == COMANDO_SEGUIR) {
+
+            p->mov.seguindo = true;
+            p->mov.restante = 0;
+            execucaoProximo(&p->exec);
+        }
+        else {
+            execucaoAvisar(&p->exec, AVISO_IMPOSSIVEL);     // comando que um corpo não faz
+            execucaoProximo(&p->exec);
+        }
+    }
+    else if (b != 0 && p->mov.restante <= 0 && p->mov.pulando == false) {
+        execucaoProximo(&p->exec);      // o comando terminou
+    }
+
+    playerMovimento(p, alvoX);
 };
 
 void playerSystem(Player p[], int quantos, int* pa, ALLEGRO_EVENT event) {
@@ -58,6 +229,9 @@ void playerSystem(Player p[], int quantos, int* pa, ALLEGRO_EVENT event) {
 
         if (event.type == ALLEGRO_EVENT_KEY_DOWN && event.keyboard.keycode == ALLEGRO_KEY_T && *pa != quantos - 1) {
             p[*pa].inUse = false;
+            playerSoltarTeclas(&p[*pa]);    // senão o corpo abandonado continuaria andando
+            execucaoReiniciar(&p[*pa].exec);
+            memset(&p[*pa].mov, 0, sizeof(p[*pa].mov));
 
             if (p[*pa].inUse == false && *pa < quantos - 1) {
 
@@ -66,6 +240,23 @@ void playerSystem(Player p[], int quantos, int* pa, ALLEGRO_EVENT event) {
                 p[*pa].active = true;
                 p[*pa].inUse = true;
             }
+        }
+
+        //Q: guarda o robô em uso e passa direto para o humano.
+        //Esse robô e os que ainda não entraram ficam para as próximas telas
+        if (event.type == ALLEGRO_EVENT_KEY_DOWN && event.keyboard.keycode == ALLEGRO_KEY_Q && *pa != quantos - 1) {
+            playerSoltarTeclas(&p[*pa]);
+            execucaoReiniciar(&p[*pa].exec);
+            memset(&p[*pa].mov, 0, sizeof(p[*pa].mov));
+
+            p[*pa].inUse = false;
+            p[*pa].active = false;      //sai da tela. "used" continua false: não foi gasto
+
+            *pa = quantos - 1;
+
+            playerSoltarTeclas(&p[*pa]);
+            p[*pa].active = true;
+            p[*pa].inUse = true;
         }
     }
 
@@ -77,20 +268,28 @@ void playerDraw(Player p[], int quantos) {
 
         if (p[i].active == true) {
 
-            if (p[i].inUse == false) {
+            // Parado: corpo transformado em bloco, ou abandonado que não está andando
+            if (p[i].virouBloco == true || (p[i].inUse == false && p[i].keyboard.a_pressed == false && p[i].keyboard.d_pressed == false)) {
 
-                p[i].largura = 36;
+                //A largura de colisão NÃO muda aqui: o desenho parado tem 36 pixels,
+                //então só é desenhado 3 pixels para a esquerda (para ficar centralizado)
+                int desenhoX = p[i].x - 3;
+                if (p[i].virouBloco == true) desenhoX = p[i].x;     // o bloco já tem 36
 
                 if (i < quantos - 1) {
-                    al_draw_bitmap_region(p[i].player, 0, 73, 36, 72, p[i].x, p[i].y, 0);
+                    al_draw_bitmap_region(p[i].player, 0, 73, 36, 72, desenhoX, p[i].y, 0);
                 }
                 else {
-                    al_draw_bitmap_region(p[i].player, 0, 0, 36, 72, p[i].x, p[i].y, 0);
+                    al_draw_bitmap_region(p[i].player, 0, 0, 36, 72, desenhoX, p[i].y, 0);
+                }
+
+                if (p[i].virouBloco == true) {  // moldura roxa e branca = virou bloco
+                    al_draw_rectangle(p[i].x, p[i].y, p[i].x + 36, p[i].y + 72, al_map_rgb(120, 60, 170), 5);
+                    al_draw_rectangle(p[i].x, p[i].y, p[i].x + 36, p[i].y + 72, al_map_rgb(255, 255, 255), 1);
                 }
 
             }
             else {
-                p[i].largura = 30;
 
                 if (p[i].standing == true) {
                  
@@ -115,6 +314,22 @@ void playerDraw(Player p[], int quantos) {
                 }
             }
 
+        }
+    }
+};
+
+//Borda vermelha nos robôs abandonados (aparece com a tecla F)
+void playerDestaque(Player p[], int quantos) {
+
+    //quantos - 1: o último é o humano, que não é um robô
+    for (int i = 0; i < quantos - 1; i++) {
+
+        if (p[i].active == true && p[i].inUse == false) {
+
+            int x = p[i].x - 3;
+            if (p[i].virouBloco == true) x = p[i].x;
+
+            al_draw_rectangle(x - 3, p[i].y - 3, x + 39, p[i].y + 75, al_map_rgb(230, 40, 40), 3);
         }
     }
 };
@@ -153,7 +368,7 @@ void gun(Mouse* m, Shot* left_s, int left_quantos, Shot* right_s, int right_quan
                     left_s[i].leftShotSpdY = sin(leftShotAngle) * 25;
 
                     left_s[i].leftActive = true;
-                    al_play_sample(somArma, 1.0, 0.0, 1.0, ALLEGRO_PLAYMODE_ONCE, NULL);
+                    tocarSom(somArma);
 
                     break;
                 }
@@ -175,7 +390,7 @@ void gun(Mouse* m, Shot* left_s, int left_quantos, Shot* right_s, int right_quan
                     right_s[i].rightShotSpdY = sin(rightShotAngle) * 25;
 
                     right_s[i].rightActive = true;
-                    al_play_sample(somArma, 1.0, 0.0, 1.0, ALLEGRO_PLAYMODE_ONCE, NULL);
+                    tocarSom(somArma);
 
                     break;
                 }

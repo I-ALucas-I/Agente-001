@@ -23,6 +23,8 @@ typedef struct {
 	ALLEGRO_BITMAP* bitmapArmaAgente;
 	ALLEGRO_BITMAP* bitmapArmaRobo;
 
+	ALLEGRO_BITMAP* tela;      // o jogo é desenhado aqui (veja Tela.c)
+
 } Game;
 
 #endif
