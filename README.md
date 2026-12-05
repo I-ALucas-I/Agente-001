@@ -12,12 +12,12 @@ O jogo busca transformar conceitos como condicionais, variáveis e estruturas de
 - [x] Sistema de plataformas e colisões.
 - [x] Inimigos com movimentação e colisões.
 - [x] Sistema de múltiplos personagens.
-- [ ] Menu inicial.
-- [ ] Múltiplas fases.
-- [ ] Animações utilizando spritesheets.
-- [ ] Música e efeitos sonoros.
+- [x] Menu inicial.
+- [x] Múltiplas fases.
+- [x] Animações utilizando spritesheets.
+- [x] Música e efeitos sonoros.
 - [x] Interação com teclado e mouse.
-- [ ] Instalador para Windows.
+- [x] Instalador para Windows.
 
 ## Como executar
 
